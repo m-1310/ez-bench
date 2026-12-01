@@ -28,7 +28,7 @@ Report vulnerabilities privately to the repository owner through a private secur
 
 ## Application updates
 
-Update checks are manual and disabled until the release owner configures an HTTPS feed and Ed25519 public key. Every offered executable is bound to signed product/platform/version/OS/size/SHA-256 metadata. Redirects remain HTTPS and within configured hosts. Only newer stable versions are offered; bytes are rechecked immediately before handing setup to Windows. The signing private key must remain outside source and releases. A signed manifest is not Windows Authenticode trust. Installer execution respects Windows policy. See [update details](docs/UPDATES.md).
+Update checks are manual. Official packages use the HTTPS GitHub Releases API and verify the version, expected installer URL, size, and GitHub asset digest. Custom feeds verify Ed25519 signatures. Installer redirects stay on HTTPS and trusted hosts. The app offers newer stable versions and rechecks downloaded bytes before handing setup to Windows. The stable publication workflow verifies Authenticode publisher signatures. Keep signing keys out of source and release assets. See [update details](docs/UPDATES.md).
 
 ## Saved snippets and table filters
 

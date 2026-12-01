@@ -53,6 +53,7 @@ window.installUpdates = function ({ api, canInstall, toast }) {
     catch (error) { $('#update-error').textContent = error.message; }
   });
   $('#update-check').addEventListener('click', () => run('checkUpdates'));
+  $('#update-releases').addEventListener('click', () => api.openReleases().catch(error => { $('#update-error').textContent = error.message; }));
   $('#update-download').addEventListener('click', () => run('downloadUpdate'));
   $('#update-cancel').addEventListener('click', () => api.cancelUpdate().catch(error => toast(error.message)));
   $('#update-reveal').addEventListener('click', () => api.revealUpdate().catch(error => { $('#update-error').textContent = error.message; }));

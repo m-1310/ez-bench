@@ -8,6 +8,8 @@ const { createHash, createPublicKey, verify, randomUUID } = require('node:crypto
 
 const MAX_INSTALLER = 512 * 1024 * 1024;
 const GITHUB_HOSTS = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'];
+const GITHUB_PROJECT = 'https://github.com/m-1310/ez-bench';
+const GITHUB_LATEST = 'https://api.github.com/repos/m-1310/ez-bench/releases/latest';
 
 function versionParts(value) {
   if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) throw new Error('Use a stable major.minor.patch version.');
@@ -31,6 +33,7 @@ function secureUrl(value, hosts) {
 }
 
 function configuration(config = {}) {
+  if (config.githubReleases === true && !config.feedUrl && !config.publicKey) return { github: true, hosts: new Set(GITHUB_HOSTS) };
   if (!config.feedUrl && !config.publicKey) return null;
   const url = secureUrl(config.feedUrl);
   if (typeof config.publicKey !== 'string' || !config.publicKey.trim().startsWith('-----BEGIN PUBLIC KEY-----')) throw new Error('Supply only an Ed25519 public key, never a private signing key.');
@@ -40,6 +43,43 @@ function configuration(config = {}) {
   const hosts = new Set([url.hostname, ...config.downloadHosts]);
   if (url.hostname === 'github.com') for (const host of GITHUB_HOSTS) hosts.add(host);
   return { url: url.href, key, hosts };
+}
+
+async function readGitHubRelease(signal, fetcher = fetch) {
+  const response = await fetcher(GITHUB_LATEST, {
+    signal, redirect: 'error', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'EZ-Bench-Updater' },
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    throw new Error(`GitHub returned HTTP ${response.status}. Try again later.`);
+  }
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    bytes += chunk.length;
+    if (bytes > 256 * 1024) throw new Error('GitHub release metadata exceeds 256 KiB.');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+function verifyGitHubRelease(metadata, currentVersion) {
+  const tag = metadata?.tag_name;
+  if (typeof tag !== 'string' || !tag.startsWith('v') || metadata.draft !== false || metadata.prerelease !== false) {
+    throw new Error('GitHub did not return a stable EZ Bench release.');
+  }
+  const version = tag.slice(1);
+  if (compareVersions(version, currentVersion) <= 0) return null;
+  const name = `EZ-Bench-Setup-${version}.exe`;
+  const url = `${GITHUB_PROJECT}/releases/download/${tag}/${name}`;
+  const asset = Array.isArray(metadata.assets) && metadata.assets.find(item =>
+    item?.name === name && item.state === 'uploaded' && item.browser_download_url === url);
+  const digest = /^sha256:([a-f0-9]{64})$/i.exec(asset?.digest || '');
+  if (!digest || !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > MAX_INSTALLER) {
+    throw new Error('GitHub has no verifiable Windows installer for this release. See GitHub Releases.');
+  }
+  return { version, url, bytes: asset.size, sha256: digest[1].toLowerCase() };
 }
 
 function decode64(value) {
@@ -97,19 +137,19 @@ async function downloadInstaller(release, destination, hosts, signal, progress) 
   let file;
   let created = false;
   try {
-    if (response.headers['content-length'] && Number(response.headers['content-length']) !== release.bytes) throw new Error('Installer size does not match the signed manifest.');
+    if (response.headers['content-length'] && Number(response.headers['content-length']) !== release.bytes) throw new Error('Installer size does not match the release metadata.');
     file = await fs.promises.open(destination, 'wx', 0o600); created = true;
     const hash = createHash('sha256'); let bytes = 0, lastProgress = 0;
     for await (const chunk of response) {
       bytes += chunk.length;
-      if (bytes > release.bytes) throw new Error('Installer exceeds its signed size.');
+      if (bytes > release.bytes) throw new Error('Installer exceeds its expected size.');
       hash.update(chunk);
       // FileHandle.write is allowed to write fewer bytes than requested.
       let offset = 0;
       while (offset < chunk.length) { const written = await file.write(chunk, offset, chunk.length - offset); if (!written.bytesWritten) throw new Error('Could not write the update file.'); offset += written.bytesWritten; }
       if (Date.now() - lastProgress > 200) { progress(bytes); lastProgress = Date.now(); }
     }
-    if (bytes !== release.bytes || hash.digest('hex') !== release.sha256) throw new Error('Installer SHA-256 or size does not match the signed manifest.');
+    if (bytes !== release.bytes || hash.digest('hex') !== release.sha256) throw new Error('Installer SHA-256 or size does not match the release metadata.');
     await file.sync();
     progress(bytes);
   } catch (error) {
@@ -133,7 +173,7 @@ async function verifyInstaller(filename, release) {
 class UpdateService {
   constructor({ config, currentVersion, cacheDir, platform = process.platform, arch = process.arch, windowsBuild = Number(os.release().split('.')[2]), transport = {} }) {
     this.currentVersion = currentVersion; this.cacheDir = cacheDir; this.platform = platform; this.arch = arch; this.windowsBuild = windowsBuild;
-    this.transport = { readManifest, downloadInstaller, ...transport };
+    this.transport = { readManifest, readGitHubRelease, downloadInstaller, ...transport };
     this.release = null; this.installer = null; this.active = null;
     try { this.config = configuration(config); } catch { this.configError = 'This build has an invalid update feed or signing key. Contact the release owner.'; }
     this.state = { phase: 'idle', currentVersion, message: 'Check for a newer stable release.' };
@@ -158,8 +198,17 @@ class UpdateService {
       this.state = { phase: 'checking', currentVersion: this.currentVersion, message: 'Checking for updates…' };
       const timer = setTimeout(() => this.active?.abort(), 20000);
       try {
-        const envelope = await this.transport.readManifest(this.config.url, this.config.hosts, signal);
-        this.release = verifyManifest(envelope, this.config, this.currentVersion, this.windowsBuild);
+        if (this.config.github) {
+          const metadata = await this.transport.readGitHubRelease(signal);
+          if (metadata === null) {
+            this.state = { ...this.state, phase: 'current', message: 'No stable release has been published yet. See GitHub Releases for previews.' };
+            return;
+          }
+          this.release = verifyGitHubRelease(metadata, this.currentVersion);
+        } else {
+          const envelope = await this.transport.readManifest(this.config.url, this.config.hosts, signal);
+          this.release = verifyManifest(envelope, this.config, this.currentVersion, this.windowsBuild);
+        }
         this.state = { ...this.state, phase: this.release ? 'available' : 'current', version: this.release?.version, bytes: this.release?.bytes, message: this.release ? 'A verified release is available. Download when you are ready.' : 'You have the latest stable version.' };
       } finally { clearTimeout(timer); }
     });
@@ -201,4 +250,4 @@ class UpdateService {
   }
 }
 
-module.exports = { UpdateService, versionParts, compareVersions, configuration, secureUrl, verifyManifest, responseFor, readManifest, downloadInstaller, verifyInstaller };
+module.exports = { UpdateService, versionParts, compareVersions, configuration, secureUrl, verifyManifest, responseFor, readManifest, readGitHubRelease, verifyGitHubRelease, downloadInstaller, verifyInstaller };

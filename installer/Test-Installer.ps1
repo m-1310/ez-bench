@@ -1,8 +1,9 @@
-param([Parameter(Mandatory=$true)][string] $InstallerPath)
+param([Parameter(Mandatory=$true)][string] $InstallerPath, [switch] $RequireSignature)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $InstallerPath=[IO.Path]::GetFullPath($InstallerPath)
 if(!(Test-Path -LiteralPath $InstallerPath)){throw 'Choose an existing built installer.'}
+if ($RequireSignature -and (Get-AuthenticodeSignature -LiteralPath $InstallerPath).Status -ne 'Valid') { throw 'The installer publisher signature is invalid.' }
 $fixtureRoot=Join-Path $projectRoot ('target\installer-validation-'+[guid]::NewGuid().ToString('N'))
 $fixtureRoot=[IO.Path]::GetFullPath($fixtureRoot)
 $allowedRoot=[IO.Path]::GetFullPath((Join-Path $projectRoot 'target'))+[IO.Path]::DirectorySeparatorChar
@@ -30,6 +31,11 @@ $uninstaller=Join-Path $installRoot 'Uninstall.exe'
 $marker=Join-Path $installRoot '.ez-bench-install.ini'
 $manifestPath=Join-Path $installRoot '.ez-bench-files.json'
 foreach($file in @($appExe,$uninstaller,$marker,$manifestPath)){if(!(Test-Path -LiteralPath $file)){throw ('Missing installed file: '+$file)}}
+if ($RequireSignature) {
+    foreach ($file in @($appExe,$uninstaller)) {
+        if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'Valid') { throw ('Invalid publisher signature: ' + $file) }
+    }
+}
 $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 foreach($file in $manifest.files){
     $candidate=[IO.Path]::GetFullPath((Join-Path $installRoot $file.path))

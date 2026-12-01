@@ -11,6 +11,10 @@ Unicode True
 
 Name "EZ Bench ${PRODUCT_VERSION}"
 OutFile "${OUTPUT_FILE}"
+!ifdef SIGNING_THUMBPRINT
+  !uninstfinalize 'signtool.exe sign /sha1 ${SIGNING_THUMBPRINT} /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "%1"' = 0
+  !finalize 'signtool.exe sign /sha1 ${SIGNING_THUMBPRINT} /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "%1"' = 0
+!endif
 InstallDir "$LOCALAPPDATA\Programs\EZ Bench"
 RequestExecutionLevel user
 ManifestDPIAware true

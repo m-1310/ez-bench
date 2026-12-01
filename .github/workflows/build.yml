@@ -2,6 +2,12 @@ name: Validate and build Windows release
 
 on:
   workflow_dispatch:
+    inputs:
+      distribution:
+        description: 'Build Actions artifacts or publish a GitHub release'
+        type: choice
+        options: [artifacts, preview, stable]
+        default: artifacts
   push:
     branches: [main]
   pull_request:
@@ -16,6 +22,13 @@ jobs:
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
+      - name: Check release authorization
+        if: github.event_name == 'workflow_dispatch' && inputs.distribution != 'artifacts'
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REPOSITORY -ne 'm-1310/ez-bench' -or $env:GITHUB_ACTOR -ne 'm-1310' -or $env:GITHUB_REF -ne 'refs/heads/main') {
+            throw 'Only the repository owner can publish EZ Bench from main.'
+          }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -52,26 +65,21 @@ jobs:
             $env:UPDATE_PUBLIC_KEY | Set-Content -LiteralPath $keyPath -Encoding utf8
             ./scripts/Build-App.ps1 -ClientFree -UpdateFeedUrl $env:UPDATE_FEED -UpdatePublicKeyPath $keyPath
           } else { ./scripts/Build-App.ps1 -ClientFree }
-      - name: Build portable archive
-        if: github.event_name == 'workflow_dispatch'
-        run: ./scripts/Package-App.ps1
       - name: Packaged desktop workflows
         run: |
           $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
           $env:WORK_EZ_BENCH_EXECUTABLE = Join-Path $env:GITHUB_WORKSPACE "build/EZ Bench $version/EZ Bench.exe"
           Push-Location app
           try { npm run test:ui; if ($LASTEXITCODE -ne 0) { throw 'Packaged desktop tests failed.' } } finally { Pop-Location }
-      - name: Compile per-user Windows installer
-        if: github.event_name == 'workflow_dispatch'
-        run: ./scripts/Build-Installer.ps1
-      - name: Verify installer payload without executing setup
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          $version = (Get-Content app/package.json -Raw | ConvertFrom-Json).version
-          ./installer/Verify-Installer.ps1 -InstallerPath "./releases/$version/EZ-Bench-Setup-$version.exe" -BuildDirectory "./build/EZ Bench $version"
-      - name: Prepare clean public source
-        if: github.event_name == 'workflow_dispatch'
-        run: ./scripts/Prepare-GitHub.ps1
+      - name: Build and test Windows downloads
+        if: github.event_name == 'workflow_dispatch' && inputs.distribution != 'stable'
+        run: ./scripts/Build-Distribution.ps1
+      - name: Sign, build and test stable Windows downloads
+        if: github.event_name == 'workflow_dispatch' && inputs.distribution == 'stable'
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: ./scripts/Build-Distribution.ps1 -Channel stable
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -79,7 +87,30 @@ jobs:
           path: |
             releases/**/*.zip
             releases/**/*.exe
-            releases/**/*.sha256
-            releases/**/*.exe.json
+            releases/**/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.distribution != 'artifacts' && github.repository == 'm-1310/ez-bench' && github.actor == 'm-1310' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: ez-bench-publication
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ez-bench-windows
+          path: release-assets
+      - name: Upload, verify and publish on GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANNEL: ${{ inputs.distribution }}
+        run: ./scripts/Publish-Distribution.ps1 -Channel $env:RELEASE_CHANNEL -ArtifactDirectory release-assets

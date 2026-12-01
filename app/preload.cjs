@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('querydesk', {
   removeSnippet: id => request('snippets:remove', id),
   updateStatus: () => request('updates:status'),
   openGitUpdateGuide: () => request('updates:open-git-guide'),
+  openReleases: () => request('updates:open-releases'),
   checkUpdates: () => request('updates:check'),
   downloadUpdate: () => request('updates:download'),
   cancelUpdate: () => request('updates:cancel'),

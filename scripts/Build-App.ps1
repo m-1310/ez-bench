@@ -9,11 +9,12 @@ $versionHeading = '^## ' + [regex]::Escape($appVersion) + '\s*$'
 if (!(Test-Path -LiteralPath $releaseNotes -PathType Leaf) -or !(Select-String -LiteralPath $releaseNotes -Pattern $versionHeading -Quiet)) {
     throw ('Add release notes for ' + $appVersion + ' to CHANGELOG.md before building.')
 }
-$updateConfig = @{feedUrl='';publicKey='';downloadHosts=@()}
+$updateConfig = @{githubReleases=$true;feedUrl='';publicKey='';downloadHosts=@()}
 if ($UpdateFeedUrl -or $UpdatePublicKeyPath) {
     if (!$UpdateFeedUrl -or !$UpdatePublicKeyPath) { throw 'Set both UpdateFeedUrl and UpdatePublicKeyPath, or neither.' }
     $updateConfig.feedUrl = $UpdateFeedUrl
     $updateConfig.publicKey = Get-Content -LiteralPath $UpdatePublicKeyPath -Raw -Encoding utf8
+    $updateConfig.githubReleases = $false
 }
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $projectRoot ('build\EZ Bench ' + $appVersion) }
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)

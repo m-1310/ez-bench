@@ -28,6 +28,7 @@ test('shared native commands, real accelerators and searchable shortcut dialog w
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.locator('#demo-connect').waitFor();
     const version = await application.evaluate(({ app }) => app.getVersion());
+    await page.waitForFunction(expected => document.querySelector('.version').textContent === expected, version);
     assert.equal(await page.locator('.version').innerText(), version);
     assert.equal(await page.locator('.status-version').innerText(), 'EZ Bench ' + version);
     const capture = async name => {

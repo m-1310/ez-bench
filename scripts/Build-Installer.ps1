@@ -2,9 +2,11 @@ param(
     [string] $BuildDirectory,
     [string] $CompilerPath,
     [string] $OutputPath,
-    [switch] $AllowVendorTools
+    [switch] $AllowVendorTools,
+    [string] $SigningThumbprint
 )
 $ErrorActionPreference = 'Stop'
+if ($SigningThumbprint -and $SigningThumbprint -notmatch '^[a-fA-F0-9]{40}$') { throw 'Expected a certificate thumbprint.' }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $appRoot = Join-Path $projectRoot 'app'
 $version = (Get-Content -LiteralPath (Join-Path $appRoot 'package.json') -Raw | ConvertFrom-Json).version
@@ -89,9 +91,12 @@ $payloadLines | Set-Content -LiteralPath $payloadInclude -Encoding utf8BOM
 $uninstallLines | Set-Content -LiteralPath $uninstallInclude -Encoding utf8BOM
 [pscustomobject]@{product='EZ Bench';version=$version;files=$manifest} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 $definitions = @('/V2',('/DPRODUCT_VERSION='+$version),('/DOUTPUT_FILE='+$OutputPath),('/DAPP_ICON='+(Join-Path $appRoot 'icon.ico')),('/DAPP_LICENSE='+(Join-Path $appRoot 'LICENSE')),('/DPAYLOAD_INCLUDE='+$payloadInclude),('/DUNINSTALL_INCLUDE='+$uninstallInclude),('/DFILES_MANIFEST='+$manifestPath))
+if ($SigningThumbprint) { $definitions += '/DSIGNING_THUMBPRINT=' + $SigningThumbprint }
 & $CompilerPath @definitions (Join-Path $projectRoot 'installer\EZ-Bench.nsi')
 if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $OutputPath)) { throw 'Installer compilation failed.' }
+$signed = [bool]$SigningThumbprint
+if ($signed -and (Get-AuthenticodeSignature -LiteralPath $OutputPath).Status -ne 'Valid') { throw 'Installer publisher signature verification failed.' }
 $digest = (Get-FileHash -LiteralPath $OutputPath -Algorithm SHA256).Hash.ToLower()
 ($digest + ' *' + [IO.Path]::GetFileName($OutputPath)) | Set-Content -LiteralPath ($OutputPath+'.sha256') -Encoding ascii
-[pscustomobject]@{product='EZ Bench';version=$version;installer=[IO.Path]::GetFileName($OutputPath);sha256=$digest;bytes=(Get-Item -LiteralPath $OutputPath).Length;compiler=$compilerReported;compilerArchiveSha256=$compilerHash;compilerSource=$compilerUrl;clientFree=(!$AllowVendorTools);payloadFiles=$files.Count;signed=$false} | ConvertTo-Json | Set-Content -LiteralPath ($OutputPath+'.json') -Encoding utf8
+[pscustomobject]@{product='EZ Bench';version=$version;installer=[IO.Path]::GetFileName($OutputPath);sha256=$digest;bytes=(Get-Item -LiteralPath $OutputPath).Length;compiler=$compilerReported;compilerArchiveSha256=$compilerHash;compilerSource=$compilerUrl;clientFree=(!$AllowVendorTools);payloadFiles=$files.Count;signed=$signed} | ConvertTo-Json | Set-Content -LiteralPath ($OutputPath+'.json') -Encoding utf8
 Write-Output $OutputPath

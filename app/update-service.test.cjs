@@ -9,7 +9,7 @@ const https = require('node:https');
 const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const { generateKeyPairSync, sign, createHash } = require('node:crypto');
-const { UpdateService, configuration, secureUrl, verifyManifest, compareVersions, readManifest, downloadInstaller } = require('./update-service.cjs');
+const { UpdateService, configuration, secureUrl, verifyManifest, compareVersions, readManifest, readGitHubRelease, verifyGitHubRelease, downloadInstaller } = require('./update-service.cjs');
 
 const keys = generateKeyPairSync('ed25519');
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' });
@@ -35,6 +35,42 @@ function fakeResponse(t, responses) {
   });
   return calls;
 }
+
+test('GitHub updates require a newer stable tag and the exact uploaded installer with a digest', async t => {
+  const name = 'EZ-Bench-Setup-0.10.0.exe';
+  const url = `https://github.com/m-1310/ez-bench/releases/download/v0.10.0/${name}`;
+  const asset = { name, browser_download_url: url, size: bytes.length, digest: `sha256:${release.sha256}`, state: 'uploaded' };
+  const metadata = { tag_name: 'v0.10.0', draft: false, prerelease: false, assets: [asset] };
+  assert.deepEqual(verifyGitHubRelease(metadata, '0.9.10'), { version: '0.10.0', url, bytes: bytes.length, sha256: release.sha256 });
+  assert.equal(verifyGitHubRelease(metadata, '0.10.0'), null);
+  assert.equal(verifyGitHubRelease(metadata, '0.11.0'), null);
+  assert.throws(() => verifyGitHubRelease({ ...metadata, prerelease: true }, '0.9.10'), /stable/);
+  assert.throws(() => verifyGitHubRelease({ ...metadata, draft: true }, '0.9.10'), /stable/);
+  assert.throws(() => verifyGitHubRelease({ ...metadata, tag_name: 'v0.10.0-preview.1' }, '0.9.10'), /stable/);
+  for (const change of [{ browser_download_url: 'https://example.com/setup.exe' }, { digest: null }, { size: 0 }, { state: 'new' }]) {
+    assert.throws(() => verifyGitHubRelease({ ...metadata, assets: [{ ...asset, ...change }] }, '0.9.10'), /verifiable/);
+  }
+  const updater = service(t, { readGitHubRelease: async () => metadata }, { config: { githubReleases: true }, currentVersion: '0.9.10' });
+  t.after(() => updater.close());
+  assert.equal((await updater.check()).phase, 'available');
+  assert.equal((await updater.download()).phase, 'ready');
+  assert.deepEqual(fs.readFileSync(await updater.installerPath()), bytes);
+});
+
+test('GitHub metadata uses the fixed public endpoint and treats the absence of a stable release as normal', async t => {
+  const signal = new AbortController().signal;
+  const read = await readGitHubRelease(signal, async (url, options) => {
+    assert.equal(url, 'https://api.github.com/repos/m-1310/ez-bench/releases/latest');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.signal, signal);
+    return new Response('', { status: 404 });
+  });
+  assert.equal(read, null);
+  await assert.rejects(readGitHubRelease(signal, async () => new Response('x'.repeat(262145))), /256 KiB/);
+  const updater = service(t, { readGitHubRelease: async () => null }, { config: { githubReleases: true } });
+  assert.equal((await updater.check()).phase, 'current');
+  assert.match(updater.status().message, /No stable release/);
+});
 
 test('update versions compare numerically and reject prerelease, malformed and Windows-overflow versions', () => {
   assert.equal(compareVersions('1.10.0', '1.9.9'), 1);

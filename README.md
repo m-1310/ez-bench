@@ -4,7 +4,7 @@ EZ Bench is a Windows desktop SQL client for MySQL, MariaDB, PostgreSQL, SQL Ser
 
 [![Windows CI](https://github.com/m-1310/ez-bench/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/m-1310/ez-bench/actions/workflows/build.yml)
 
-[▶ Run EZ Bench](#run-from-a-fresh-clone) · [↻ Update from Git](#update-a-git-installation) · [▣ Screenshots](#screenshots) · [Release notes](CHANGELOG.md) · [✎ Contribute](#contributions-welcome)
+[Download for Windows](https://github.com/m-1310/ez-bench/releases) · [Install and verify](docs/INSTALLATION.md) · [Updates](docs/UPDATES.md) · [Run from Git](#run-from-a-fresh-clone) · [Screenshots](#screenshots) · [Release notes](CHANGELOG.md) · [Contribute](#contributions-welcome)
 
 ## Screenshots
 

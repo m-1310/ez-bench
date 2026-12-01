@@ -113,7 +113,7 @@ For a Git installation, choose **View Git update instructions** in the update di
 
 Choose **Resume SQL** in Overview to reopen your last workspace. EZ Bench restores eligible SQL drafts and preferences from its app data folder. Pending table edits need to be applied to the database. Private and credential-bearing SQL needs an explicit file save if you want to keep it. Use **File > Save SQL file** to save changes to disk.
 
-Use **Help > Check for updates** or **Settings > Check for updates**. Checks and downloads run only when requested. Configured builds verify signed release metadata and installer hashes. Save SQL files, finish transactions, apply/discard grid changes and disconnect before **Close and install**. Windows may block unsigned setup. This build has no feed configured; the release owner must configure one before publishing update-enabled builds. Existing 0.5.0 users need a one-time manual upgrade. See [update publishing](../docs/UPDATES.md) in the source snapshot for setup and limitations.
+Use **Help > Check for updates** or **Settings > Check for updates**. Official packages check GitHub’s latest stable release when requested. The app verifies the installer’s size and SHA-256 before installing. Save SQL files, finish transactions, apply or discard grid changes, and disconnect before choosing **Close and install**. See [installation](https://github.com/m-1310/ez-bench/blob/main/docs/INSTALLATION.md) and [updates](https://github.com/m-1310/ez-bench/blob/main/docs/UPDATES.md).
 
 ## Current validation status
 

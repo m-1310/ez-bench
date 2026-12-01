@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.9.10
+
+- Added GitHub release downloads for Windows x64, with a per-user setup, a portable ZIP, and SHA-256 checksums.
+- Packaged builds check the latest stable GitHub release on request and verify the installer’s size and SHA-256 before installation. Source builds still link to the Git update instructions.
+- Added installation, update, and publishing guides. The Windows release workflow tests install, reinstall, and uninstall before publication.
+
 ## 0.9.9
 
 - Restore SQL tabs, active workspace, and editor preferences after a restart or update. Choose **Resume SQL** in Overview to reopen drafts without connecting to a database.

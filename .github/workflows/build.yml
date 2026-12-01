@@ -19,6 +19,9 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    environment:
+      name: ${{ github.event_name == 'workflow_dispatch' && inputs.distribution == 'stable' && 'windows-signing' || 'windows-validation' }}
+      deployment: false
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
@@ -58,8 +61,11 @@ jobs:
         env:
           UPDATE_FEED: ${{ vars.EZ_BENCH_UPDATE_FEED_URL }}
           UPDATE_PUBLIC_KEY: ${{ vars.EZ_BENCH_UPDATE_PUBLIC_KEY }}
+          DISTRIBUTION: ${{ inputs.distribution }}
         run: |
-          if ($env:UPDATE_FEED -or $env:UPDATE_PUBLIC_KEY) {
+          if ($env:DISTRIBUTION -in @('preview', 'stable')) {
+            ./scripts/Build-App.ps1 -ClientFree
+          } elseif ($env:UPDATE_FEED -or $env:UPDATE_PUBLIC_KEY) {
             if (!$env:UPDATE_FEED -or !$env:UPDATE_PUBLIC_KEY) { throw 'Set both public update variables, or neither.' }
             $keyPath = Join-Path $env:RUNNER_TEMP 'ez-bench-update-public.pem'
             $env:UPDATE_PUBLIC_KEY | Set-Content -LiteralPath $keyPath -Encoding utf8

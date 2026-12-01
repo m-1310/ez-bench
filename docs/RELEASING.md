@@ -17,7 +17,7 @@ The portable app is built in `build/EZ Bench <version>/`. The scripts write the 
 3. As repository owner, open **Actions → Validate and build Windows release → Run workflow** on `main`. Choose `artifacts` for a build to review, `preview` to publish one unsigned prerelease at `v<version>-preview.1`, or `stable` to publish a publisher-signed release at `v<version>`.
 4. Open the release and verify the setup, portable ZIP, and `SHA256SUMS.txt` are available. The workflow creates a draft, compares GitHub’s digest and size for each uploaded file, then publishes it. A failed upload or digest check can leave a draft for inspection.
 
-Stable publication needs a trusted Windows Authenticode signing certificate. For an exportable PFX, put its base64 contents in the `WIN_CSC_LINK` Actions secret and its password in `WIN_CSC_KEY_PASSWORD`. If your certificate uses a hardware token or cloud signing service, connect that provider to the signing step first. The workflow signs the app, setup, and uninstaller and verifies their signatures during installation tests. Keep signing credentials out of the repository and release assets.
+Stable publication needs a trusted Windows Authenticode signing certificate. In **Settings → Environments → windows-signing**, keep deployment access limited to `main`. Store the base64 contents of an exportable PFX as the `WIN_CSC_LINK` environment secret and its password as `WIN_CSC_KEY_PASSWORD` in the same environment. If your certificate uses a hardware token or cloud signing service, connect that provider to the signing step first. The workflow signs the app, setup, and uninstaller and verifies their signatures during installation tests. Keep signing credentials out of the repository and release assets.
 
 ## Verify the release
 

@@ -90,7 +90,15 @@ Function .onInit
 FunctionEnd
 
 Function CheckInstallDirectory
-  GetFullPathName $INSTDIR $INSTDIR
+  ; Normalize new paths without requiring the installation directory to exist.
+  StrCpy $0 $INSTDIR
+  System::Call 'kernel32::GetFullPathNameW(w r0, i ${NSIS_MAX_STRLEN}, w .r2, p 0) i.r1'
+  ${If} $1 == 0
+  ${OrIf} $1 >= ${NSIS_MAX_STRLEN}
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
+  StrCpy $INSTDIR $2
   ${GetRoot} "$INSTDIR" $0
   ${If} $INSTDIR == $0
   ${OrIf} $INSTDIR == "$PROFILE"
@@ -114,7 +122,20 @@ Function CheckInstallDirectory
     ${EndIf}
     Return
   check_empty:
-    IfFileExists "$INSTDIR\*.*" nonempty safe
+    ClearErrors
+    FindFirst $2 $3 "$INSTDIR\*"
+    IfErrors safe
+  check_entry:
+    StrCmp $3 "." next_entry
+    StrCmp $3 ".." next_entry
+    FindClose $2
+    Goto nonempty
+  next_entry:
+    FindNext $2 $3
+    IfErrors close_search check_entry
+  close_search:
+    FindClose $2
+    Goto safe
   nonempty:
     MessageBox MB_OK|MB_ICONSTOP "This folder already contains files and is not an owned EZ Bench installation. Choose an empty folder." /SD IDOK
     SetErrorLevel 5

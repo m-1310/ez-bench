@@ -23,9 +23,10 @@ function Invoke-Setup([string] $Destination) {
     return $process.ExitCode
 }
 $foreignExit=Invoke-Setup $foreignRoot
-if($foreignExit -eq 0 -or !(Test-Path -LiteralPath $foreignFile) -or (Test-Path -LiteralPath (Join-Path $foreignRoot 'EZ Bench.exe'))){throw 'Installer did not refuse the unrelated nonempty destination.'}
+if($foreignExit -ne 5 -or !(Test-Path -LiteralPath $foreignFile) -or (Test-Path -LiteralPath (Join-Path $foreignRoot 'EZ Bench.exe'))){throw ('Expected setup exit code 5 for the unrelated nonempty destination, got '+$foreignExit)}
 $checks.Add('Nonempty unrelated destination rejected without modifying files')
-if((Invoke-Setup $installRoot) -ne 0){throw 'Silent per-user fixture installation failed.'}
+$installExit=Invoke-Setup $installRoot
+if($installExit -ne 0){throw ('Silent per-user fixture installation failed with setup exit code '+$installExit)}
 $appExe=Join-Path $installRoot 'EZ Bench.exe'
 $uninstaller=Join-Path $installRoot 'Uninstall.exe'
 $marker=Join-Path $installRoot '.ez-bench-install.ini'
@@ -45,7 +46,8 @@ foreach($file in $manifest.files){
 $checks.Add('Silent isolated installation succeeded and every installed payload hash matched')
 $unknown=Join-Path $installRoot 'user-created-note.txt'
 Set-Content -LiteralPath $unknown -Value 'Not owned by installer.' -Encoding utf8
-if((Invoke-Setup $installRoot) -ne 0){throw 'Fixture reinstall/update failed.'}
+$reinstallExit=Invoke-Setup $installRoot
+if($reinstallExit -ne 0){throw ('Fixture reinstall/update failed with setup exit code '+$reinstallExit)}
 if(!(Test-Path -LiteralPath $unknown) -or (Get-FileHash -LiteralPath $sentinel -Algorithm SHA256).Hash -ne $sentinelHash){throw 'Reinstall changed unknown files or simulated user data.'}
 $checks.Add('Reinstall/update preserved application data and unknown installation files')
 $process=Start-Process -FilePath $uninstaller -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
